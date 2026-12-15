@@ -1,0 +1,280 @@
+[
+  {
+    "id": "fxDailyResults",
+    "name": "FX-Analyzer・日次成績（Discord）",
+    "active": true,
+    "nodes": [
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000030",
+        "name": "every day 0:08",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "8 0 * * *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000034",
+        "name": "TEST",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          200
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000031",
+        "name": "get-Daily",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          240,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-market-data:8080/ai-trade/daily",
+          "options": {
+            "timeout": 60000
+          }
+        },
+        "notes": "前日（日本時間）の Claude と Codex の成績",
+        "notesInFlow": true
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000032",
+        "name": "if-Active",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          480,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return $input.all().filter(item => item.json.message);"
+        },
+        "notes": "どちらも何もしなかった日（週末）は送らない",
+        "notesInFlow": true
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000033",
+        "name": "send-Discord",
+        "type": "n8n-nodes-base.discord",
+        "typeVersion": 2,
+        "position": [
+          960,
+          0
+        ],
+        "parameters": {
+          "authentication": "webhook",
+          "operation": "sendLegacy",
+          "content": "={{ $('if-Active').first().json.message }}",
+          "options": {
+            "username": "FX 日次成績"
+          },
+          "files": {
+            "values": [
+              {
+                "inputFieldName": "data"
+              }
+            ]
+          }
+        },
+        "credentials": {
+          "discordWebhookApi": {
+            "id": "",
+            "name": "set your own"
+          }
+        },
+        "onError": "continueErrorOutput"
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000035",
+        "name": "note-daily",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -60,
+          -200
+        ],
+        "parameters": {
+          "width": 900,
+          "height": 160,
+          "color": 4,
+          "content": "## 日次成績 → Discord（2026-12-11）\n毎日 0:08（0:06 の取り込みのあと）に、前日の Claude と Codex の成績（判断・注文・約定・決済とR・保有中・通算と資金）を送る。週末など何もなかった日は送らない。\n週ページの HTML を添付する（2026-12-14）。ページが作れないときは成績だけ送る。"
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000036",
+        "name": "get-AiTrade-HTML",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          720,
+          0
+        ],
+        "onError": "continueErrorOutput",
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000,
+        "parameters": {
+          "method": "GET",
+          "url": "http://fx-market-data:8080/ai-trade/html",
+          "options": {
+            "timeout": 60000,
+            "response": {
+              "response": {
+                "responseFormat": "file",
+                "outputPropertyName": "data"
+              }
+            }
+          }
+        },
+        "notes": "その週のページ（土日は前の週）。作れないときは成績だけ送る",
+        "notesInFlow": true
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000037",
+        "name": "send-Discord-text-only",
+        "type": "n8n-nodes-base.discord",
+        "typeVersion": 2,
+        "position": [
+          960,
+          180
+        ],
+        "parameters": {
+          "authentication": "webhook",
+          "operation": "sendLegacy",
+          "content": "={{ $('if-Active').first().json.message }}",
+          "options": {
+            "username": "FX 日次成績"
+          }
+        },
+        "credentials": {
+          "discordWebhookApi": {
+            "id": "",
+            "name": "set your own"
+          }
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000038",
+        "name": "check-Sent",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          100
+        ],
+        "notes": "返事が空なだけなら成功。本当の送信失敗はエラーにする",
+        "notesInFlow": true,
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const item = $input.first().json;\nif (!item.error) return [{ json: { sent: true } }];\nconst text = JSON.stringify(item);\nif (/\"undefined\\\\\" is not valid JSON|Unexpected end of JSON/.test(text)) return [{ json: { sent: true } }];\nthrow new Error('Discord へ送れませんでした：' + text.slice(0, 300));"
+        }
+      }
+    ],
+    "connections": {
+      "every day 0:08": {
+        "main": [
+          [
+            {
+              "node": "get-Daily",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "TEST": {
+        "main": [
+          [
+            {
+              "node": "get-Daily",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "get-Daily": {
+        "main": [
+          [
+            {
+              "node": "if-Active",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "if-Active": {
+        "main": [
+          [
+            {
+              "node": "get-AiTrade-HTML",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "get-AiTrade-HTML": {
+        "main": [
+          [
+            {
+              "node": "send-Discord",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "send-Discord-text-only",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "send-Discord": {
+        "main": [
+          [
+            {
+              "node": "check-Sent",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "check-Sent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Tokyo",
+      "errorWorkflow": "fxErrorNotify",
+      "saveDataSuccessExecution": "none"
+    }
+  }
+]

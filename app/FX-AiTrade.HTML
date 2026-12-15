@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FX Analyzer | AIトレード</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1420;--panel:#121c2b;--edge:#253347;--muted:#a3b0c4;--text:#edf2f9;--mint:#65e2c0;--blue:#66a9ff;--sma:#42ab95;--up:#2fb99a;--down:#da6577;--sl:#ed8193;--tp:#67e2ce;--amber:#ffcf8e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Segoe UI","Yu Gothic UI",sans-serif}
+header{border-bottom:1px solid var(--edge);padding:16px clamp(16px,4vw,56px);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header strong{letter-spacing:.04em}header span{color:var(--muted);margin-left:12px}
+main{max-width:1590px;margin:auto;padding:20px clamp(14px,4vw,56px)}h1,h2,h3,p{margin:0}h2{font-size:16px}
+button{font:inherit;color:var(--text);background:#172337;border:1px solid #30415a;border-radius:7px;padding:5px 11px;cursor:pointer}button:hover{background:#223551}button[aria-pressed=true]{color:var(--mint);background:#173431;border-color:#357165}button:focus-visible,canvas:focus-visible{outline:2px solid var(--blue);outline-offset:3px}button:disabled{opacity:.45;cursor:default}
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:12px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}
+.kpi{padding:12px 15px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}.kpi .name{color:var(--muted);font-size:12px}.kpi .total{font-size:24px;font-variant-numeric:tabular-nums}.kpi .sub{color:var(--muted);font-size:12px;grid-column:1/-1;font-variant-numeric:tabular-nums}.kpi svg{grid-row:1/3;grid-column:2}
+.pos{color:var(--mint)}.neg{color:var(--sl)}
+.traderbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;margin:0 2px 14px}.traderbar .buttons button{min-width:84px}
+.kpi.current{border-color:#357165;background:#132a2a}.kpi.pick{cursor:pointer}
+.statusbar{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--muted);font-size:12px}.statusbar b{color:var(--text);font-weight:normal;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:14px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 15px 6px}.buttons{display:flex;gap:5px;flex-wrap:wrap}
+.legend,.foot{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:6px 15px;color:var(--muted);font-size:12px}.legend i{display:inline-block;width:12px;height:2px;vertical-align:middle;margin-right:4px}.legend label{margin-left:auto;display:flex;align-items:center;gap:4px}
+.readout{font:12px/1.5 Consolas,monospace;min-height:22px;padding:2px 15px;color:#bdc9dc}
+canvas{display:block;width:100%;height:clamp(380px,62vh,680px);cursor:grab;touch-action:pan-y pinch-zoom}canvas.dragging{cursor:grabbing}
+.foot{border-top:1px solid var(--edge);justify-content:space-between}
+.side{display:flex;flex-direction:column;max-height:calc(62vh + 150px);min-height:420px}.tabs{display:flex;gap:5px;padding:12px 12px 8px;flex-wrap:wrap;border-bottom:1px solid var(--edge)}.list{overflow:auto;padding:10px 12px;display:grid;gap:8px;align-content:start}
+.card{border:1px solid var(--edge);border-radius:9px;padding:9px 11px;background:#101a28;cursor:pointer}.card:hover{border-color:#3a4f6c}.card.selected{border-color:#357165;background:#132a2a}
+.meta{color:var(--muted);font-size:12px}.card p{margin:4px 0;line-height:1.7}.small{font-size:12px;color:#bdc9dc;line-height:1.6;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid;margin-right:4px;white-space:nowrap}
+details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:12px}details p{white-space:pre-wrap;color:#c9d4e4;font-size:13px}
+.order{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums}.ok{color:var(--mint)}.ng{color:var(--sl)}
+.empty{color:var(--muted);font-size:13px;padding:18px 4px;line-height:1.8}
+.group{color:var(--muted);font-size:12px;margin:6px 2px 0}
+.note{font-size:12px;color:var(--amber);padding:0 15px 8px;min-height:18px}
+@media(max-width:980px){.layout{grid-template-columns:1fr}.side{max-height:none}}
+</style></head><body>
+<header><div><strong>FX Analyzer</strong><span>AIトレード（Claude・Codex の仮想口座）</span></div><div class="meta" id="generated"></div></header>
+<main>
+<div class="kpis" id="kpis"></div>
+<div class="traderbar"><div class="buttons" id="traders" aria-label="表示するAI"></div><div class="statusbar" id="statusbar"></div></div>
+<div class="layout">
+<section class="panel" aria-label="チャート">
+<div class="toolbar"><div class="buttons" id="symbols" aria-label="銘柄"></div><div class="buttons" id="frames" aria-label="時間足"></div></div>
+<div class="legend"><span><i style="background:var(--blue)"></i>21 SMA</span><span><i style="background:var(--sma)"></i>75 SMA</span><span><i style="background:var(--sl)"></i>損切り</span><span><i style="background:var(--tp)"></i>利確</span><span>破線＝未約定</span><span>点線＝監視価格</span><label><input type="checkbox" id="forecast">AI予測（6時間ごと）</label><label style="margin-left:0"><input type="checkbox" id="inactive">却下・失効・取消も表示</label></div>
+<div class="readout" id="readout"></div>
+<canvas id="chart" tabindex="0" aria-label="ローソク足チャート。AIの注文・取引と判断の時刻を重ねて表示"></canvas>
+<div class="note" id="chartNote"></div>
+<div class="foot"><span id="window"></span><div class="buttons"><button id="older" aria-label="前の区間">←</button><button id="wider" aria-label="縮小">−</button><button id="narrower" aria-label="拡大">＋</button><button id="newest">最新の足</button></div></div>
+</section>
+<aside class="panel side">
+<div class="tabs" id="tabs"></div>
+<div class="list" id="list"></div>
+</aside>
+</div>
+</main>
+<script type="application/json" id="ai-data">__FX_AI_DATA__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const D = JSON.parse($("ai-data").textContent);
+const FRAME_MS = {M5:3e5, M15:9e5, H1:36e5, H4:144e5};
+const REASONS = {
+  start:{label:"初回", color:"#66a9ff"}, wake_time:{label:"起床時刻", color:"#8a9bb3"},
+  price_alert:{label:"監視価格", color:"#ffb46b"}, account_event:{label:"約定・決済", color:"#65e2c0"},
+  new_direction:{label:"方向予測", color:"#b092f0"},
+};
+const EXITS = {sl:"損切り", tp:"利確", sl_same_bar:"損切り（同じ足）", tp_same_bar:"利確（同じ足）", weekend:"週末手仕舞い", manual:"手動決済"};
+const REJECTS = {position_open:"保有中", order_pending:"未約定の注文あり", stop_on_wrong_side:"損切りの向き", target_on_wrong_side:"利確の向き",
+  no_stop:"損切りなし", weekend:"週末", market_not_ready:"データの鮮度不足", symbol_not_allowed:"対象外の銘柄", symbol_excluded:"対象外の銘柄",
+  invalid_order:"注文の値が不正", out_of_data:"データ範囲外", not_pending:"未約定ではない"};
+const STATUS = {pending:"未約定", filled:"約定", rejected:"却下", expired:"失効", cancelled:"取消"};
+const RULE_STATUS = {active:"採用中", candidate:"候補", retired:"引退"};
+const ARROW = {up:"↑", down:"↓", neutral:"→"}, ARROW_COLOR = {up:"#2fb99a", down:"#da6577", neutral:"#a3b0c4"};
+const DIR_FRAMES = ["W1", "D1", "H4", "H1"];
+const SLOT_MS = 216e5;
+// Each trader's own six-hour forecast (Claude's for pages built before the Codex forecast).
+const traderDirections = () => T.directions ?? (traderName === "claude" ? D.directions : null) ?? [];
+const directionsAt = slot => traderDirections().find(d => d.slot === slot);
+const arrowsText = d => DIR_FRAMES.map(f => f + (ARROW[d[f]] ?? "?")).join(" ");
+const fullDate = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const longDate = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const axisDate = new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const ms = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
+const when = v => ms(v) === null ? "—" : fullDate.format(ms(v));
+const digits = s => s.startsWith("GOLD") ? 2 : s.includes("JPY") ? 3 : 5;
+const px = (s, v) => Number.isFinite(v) ? v.toFixed(digits(s)) : "—";
+const rText = r => Number.isFinite(r) ? (r > 0 ? "+" : "") + r.toFixed(2) + "R" : "—";
+const rClass = r => r > 0 ? "pos" : r < 0 ? "neg" : "";
+const sideText = s => s === "buy" ? "買い" : "売り";
+const short = s => String(s ?? "").replace(/#$/,"");
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v; else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v); else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c instanceof Node ? c : String(c));
+  return node;
+}
+const chip = (text, color) => el("span", {class:"chip", style:`color:${color};border-color:${color}55;background:${color}14`}, text);
+
+// ---- header, KPIs, status -------------------------------------------------------------------
+{
+  const wk = D.week ?? {}, md = s => s ? s.slice(5).replace("-", "/") : "";
+  $("generated").replaceChildren(
+    D.week?.previous_file ? el("a", {href: D.week.previous_file, style:"color:var(--blue);margin-right:14px"}, "← 前の週") : "",
+    el("b", {style:"color:var(--text);font-weight:normal;margin-right:14px"}, `${(wk.monday ?? "").slice(0, 4)}/${md(wk.monday)}–${md(wk.friday)} の週`),
+    "更新 " + longDate.format(ms(D.generated_at)) + "（日本時間）");
+}
+function spark(curve) {
+  const w = 96, h = 34;
+  if (!curve.length) return el("span", {class:"meta"}, "取引なし");
+  const values = [0, ...curve.map(p => p[1])];
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1 || 1) * w).toFixed(1)},${(h - 3 - (v - lo) / span * (h - 6)).toFixed(1)}`).join(" ");
+  const zero = (h - 3 - (0 - lo) / span * (h - 6)).toFixed(1);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", w); svg.setAttribute("height", h); svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = `<line x1="0" x2="${w}" y1="${zero}" y2="${zero}" stroke="#2c3a50" stroke-dasharray="2 3"/>` +
+    `<polyline points="${pts}" fill="none" stroke="${values.at(-1) >= 0 ? "#65e2c0" : "#ed8193"}" stroke-width="1.6"/>`;
+  return svg;
+}
+// The page shows one trader at a time (T): Claude (account ai) or Codex (account codex). #codex in the URL opens Codex.
+const TRADER_OF_ACCOUNT = Object.fromEntries(Object.entries(D.traders).map(([name, t]) => [t.account, name]));
+let traderName = location.hash === "#codex" && D.traders.codex ? "codex" : "claude";
+let T = D.traders[traderName], st = T.state || {};
+const ACCOUNT_NAMES = {ai:"ai（Claude）", codex:"codex（Codex）", practice:"practice（練習）", user:"user（実トレード再現）"};
+function renderKpis() {
+  $("kpis").replaceChildren(...Object.entries(ACCOUNT_NAMES).map(([key, name]) => {
+    const a = D.accounts[key];
+    if (!a) return "";
+    const wr = a.win_rate === null ? "—" : Math.round(a.win_rate * 100) + "%";
+    const owner = TRADER_OF_ACCOUNT[key];
+    return el("div", {class:"panel kpi" + (owner ? " pick" : "") + (owner === traderName ? " current" : ""),
+                      ...(owner ? {onclick: () => chooseTrader(owner), title:"このAIを表示"} : {})},
+      el("div", {class:"name"}, name), spark(a.curve),
+      el("div", {class:"total " + rClass(a.total_r)}, a.trades ? rText(a.total_r) : "—"),
+      el("div", {class:"sub"}, `通算 ${a.trades}戦 ${a.wins}勝 ${a.losses}敗 · 勝率 ${wr} · 最大DD ${a.max_drawdown_r.toFixed(1)}R`),
+      el("div", {class:"sub"}, "この週 ", el("span", {class: rClass(a.week_r ?? 0)}, a.week_trades ? `${a.week_trades}戦 ${rText(a.week_r)}` : "取引なし")));
+  }));
+}
+function renderStatus() {
+  $("statusbar").replaceChildren(
+    el("span", {}, "次の起床 ", el("b", {}, st.wake_at ? when(st.wake_at) : "—")),
+    el("span", {}, "監視価格 ", el("b", {}, (st.alerts || []).length + "件")),
+    el("span", {}, "今日の呼び出し ", el("b", {}, `${T.calls_today} / ${D.limits.daily_calls}回`)),
+    el("span", {}, "次の振り返りまで ", el("b", {}, `${T.review_points ?? T.review_pending} / ${D.limits.review_points ?? "—"}点`), `（取引 ${T.review_pending}件・判断 ${T.review_decisions ?? 0}回。取引${D.limits.review_every}件でも実行）`),
+    el("span", {}, "経験則 ", el("b", {}, `採用中 ${T.rules.filter(r => r.status === "active").length} · 候補 ${T.rules.filter(r => r.status === "candidate").length}`)),
+    ...usageSpans(),
+  );
+}
+// Token use of this AI (trading calls + reviews + its direction forecasts), as the runner reported it.
+const kTokens = n => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+function usageText(u) {
+  const parts = [`${u.requests}回`, `入力 ${kTokens(u.input_tokens)}（キャッシュ ${kTokens(u.cached_input_tokens)}）`, `出力 ${kTokens(u.output_tokens)}`];
+  if (u.cost_usd) parts.push(`API換算 $${u.cost_usd.toFixed(2)}`);
+  if (u.measured < u.requests) parts.push(`計測 ${u.measured}回分`);
+  return parts.join(" · ");
+}
+function usageSpans() {
+  const u = T.usage || {};
+  return [["今日の使用量 ", u.today], ["今週の使用量 ", u.week]].filter(([, v]) => v)
+    .map(([label, v]) => el("span", {title: "売買判断・振り返り・方向予測の合計。トークンはランナーが記録した分（2026-12-05 以降）"}, label, el("b", {}, usageText(v))));
+}
+function renderTraders() {
+  $("traders").replaceChildren(...Object.entries(D.traders).map(([name, t]) =>
+    el("button", {"aria-pressed": String(name === traderName), onclick: () => chooseTrader(name)}, t.label)));
+}
+function chooseTrader(name) {
+  if (name === traderName || !D.traders[name]) return;
+  traderName = name; T = D.traders[name]; st = T.state || {};
+  history.replaceState(null, "", name === "claude" ? location.pathname : "#" + name);
+  selectedCall = selectedTrade = highlight = null; $("chartNote").textContent = "";
+  renderTraders(); renderKpis(); renderStatus(); renderTabs(); renderList();
+  const busy = busySymbol();
+  if (busy && busy !== symbol) chooseSymbol(busy); else draw();
+}
+renderTraders(); renderKpis(); renderStatus();
+
+// ---- chart ------------------------------------------------------------------------------------
+const canvas = $("chart"), ctx = canvas.getContext("2d");
+// The trader's open trade, else its pending order, else its last trade (null when it has none this week).
+const busySymbol = () => [T.trades.find(t => t.status === "open")?.symbol, T.orders.find(o => o.status === "pending")?.symbol,
+  T.trades.at(-1)?.symbol].find(s => D.symbols.includes(s)) ?? null;
+let symbol = busySymbol() ?? D.symbols[0];
+let frame = "M15", bars = [], visibleCount = 120, end = 0, hover = null, pointerY = null, geometry = null, drag = null, ignoreClick = false;
+let selectedCall = null, selectedTrade = null, highlight = null, laneHits = [], markerHits = [];
+function loadBars(keepTime) {
+  bars = (D.bars[symbol]?.[frame] ?? []).filter(b => b.slice(0, 5).every(Number.isFinite));
+  visibleCount = Math.min(bars.length, Math.max(12, visibleCount));
+  end = bars.length;
+  if (keepTime) focusTime(keepTime);
+}
+function idxAt(t) {
+  if (!bars.length || t === null) return null;
+  if (t < bars[0][0]) return -1 + (t - bars[0][0]) / FRAME_MS[frame];
+  const last = bars.length - 1;
+  if (t >= bars[last][0]) return last + (t - bars[last][0]) / FRAME_MS[frame];
+  let lo = 0, hi = last;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (bars[mid][0] <= t) lo = mid; else hi = mid - 1; }
+  return lo + (t - bars[lo][0]) / Math.max(1, (bars[lo + 1]?.[0] ?? bars[lo][0] + FRAME_MS[frame]) - bars[lo][0]);
+}
+function focusTime(t) {
+  const i = idxAt(t);
+  if (i === null) return;
+  const index = Math.round(i);
+  if (index < end - visibleCount || index >= end) end = Math.min(bars.length, Math.max(visibleCount, index + 1 + Math.floor(visibleCount / 3)));
+}
+function line(x1, y1, x2, y2, color, width = 1, dash = []) {
+  ctx.beginPath(); ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
+}
+function label(text, x, y, color, left, right) {
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = color; ctx.fillText(text, Math.max(left + 4, Math.min(x, right - w - 4)), y);
+}
+function lastClose() { return bars.length ? bars[bars.length - 1][4] : null; }
+function symbolTrades() { return T.trades.filter(t => t.symbol === symbol); }
+function symbolOrders() { return T.orders.filter(o => o.symbol === symbol); }
+function isHighlighted(id) { return highlight?.ids.has(id) || selectedTrade === id || (selectedCall && T.calls.find(c => c.id === selectedCall)?.applied?.orders?.some(o => o.orderId === id)); }
+function draw() {
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (!bars.length) {
+    ctx.fillStyle = "#a3b0c4"; ctx.font = "13px 'Segoe UI', sans-serif"; ctx.fillText("この銘柄・時間足の足データがありません", 20, 40); return;
+  }
+  const left = 12, right = width - 74, top = 12, laneH = 30, bottom = height - 26 - laneH;
+  const start = Math.max(0, end - visibleCount), shown = bars.slice(start, end);
+  const t0 = shown[0][0], t1 = shown.at(-1)[0] + FRAME_MS[frame];
+  const values = shown.flatMap(b => [b[2], b[3], b[5], b[6]].filter(Number.isFinite));
+  const lo0 = Math.min(...values), hi0 = Math.max(...values), range0 = hi0 - lo0 || hi0 * .001;
+  const near = v => Number.isFinite(v) && v > lo0 - range0 * .8 && v < hi0 + range0 * .8;
+  const now = Date.parse(D.generated_at);
+  const trades = symbolTrades().filter(t => ms(t.entry_time) <= t1 && (ms(t.exit_time) ?? now) >= t0);
+  const pending = symbolOrders().filter(o => o.status === "pending" && ms(o.placed_at) <= t1 && ms(o.expires_at) >= t0);
+  const inactive = $("inactive").checked ? symbolOrders().filter(o => ["rejected", "expired", "cancelled"].includes(o.status) && ms(o.placed_at) >= t0 && ms(o.placed_at) <= t1) : [];
+  const alerts = (st.alerts || []).filter(a => a.symbol === symbol);
+  for (const t of trades) values.push(t.entry_price, t.sl, ...(Number.isFinite(t.tp) ? [t.tp] : []));
+  for (const o of [...pending, ...inactive]) values.push(...[o.price, o.sl, o.tp].filter(near));
+  for (const a of alerts) if (near(a.price)) values.push(a.price);
+  const lo = Math.min(...values), hi = Math.max(...values), pad = Math.max((hi - lo) * .07, Math.abs(hi) * .00004);
+  const min = lo - pad, max = hi + pad, spacing = (right - left) / (shown.length + 1);
+  const x = i => left + (i - start + .5) * spacing, y = p => top + (max - p) / (max - min) * (bottom - top);
+  const xt = t => x(idxAt(t));
+  geometry = {left, right, top, bottom, start, spacing, min, max};
+  ctx.fillStyle = "#0e1725"; ctx.fillRect(left, top, right - left, bottom - top);
+  ctx.font = "11px Consolas, monospace"; ctx.textBaseline = "middle";
+  for (let i = 0; i <= 6; i++) {
+    const p = max - (max - min) * i / 6;
+    line(left, y(p), right, y(p), "#233044");
+    ctx.fillStyle = "#a5b3c8"; ctx.fillText(px(symbol, p), right + 6, y(p));
+  }
+  const ticks = Math.max(2, Math.floor((right - left) / 115));
+  for (let i = 0; i < ticks; i++) {
+    const j = start + Math.floor((shown.length - 1) * i / ticks);
+    line(x(j), top, x(j), bottom, "#202c3e");
+    ctx.fillStyle = "#a5b3c8"; ctx.fillText(axisDate.format(bars[j][0]), x(j) - 30, bottom + 13);
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(left, top, right - left, bottom - top); ctx.clip();
+  for (const [k, color] of [[5, "#66a9ff"], [6, "#42ab95"]]) {
+    ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = 1.3; let on = false;
+    shown.forEach((b, j) => { if (!Number.isFinite(b[k])) { on = false; return; } on ? ctx.lineTo(x(start + j), y(b[k])) : ctx.moveTo(x(start + j), y(b[k])); on = true; });
+    ctx.stroke();
+  }
+  const bw = Math.min(11, Math.max(2, spacing * .63));
+  shown.forEach((b, j) => {
+    const bx = x(start + j), color = b[4] >= b[1] ? "#2fb99a" : "#da6577";
+    line(bx, y(b[2]), bx, y(b[3]), color);
+    const bt = y(Math.max(b[1], b[4])), bh = Math.max(1, Math.abs(y(b[4]) - y(b[1])));
+    if (b[7]) { ctx.fillStyle = color; ctx.fillRect(bx - bw / 2, bt, bw, bh); } else { ctx.strokeStyle = color; ctx.strokeRect(bx - bw / 2, bt, bw, bh); }
+  });
+  if (selectedCall) {
+    const call = T.calls.find(c => c.id === selectedCall);
+    if (call) line(xt(ms(call.called_at)), top, xt(ms(call.called_at)), bottom, "#c9b6ff", 1.2, [5, 4]);
+  }
+  for (const a of alerts) {
+    const xa = Math.max(left, xt(ms(a.set_at)));
+    line(xa, y(a.price), right, y(a.price), "#8a9bb3", 1, [1, 4]);
+    label("監視 " + px(symbol, a.price) + (a.direction === "above" ? " ↑" : " ↓"), xa + 4, y(a.price) - 8, "#a3b0c4", left, right);
+  }
+  markerHits = [];
+  if ($("forecast").checked) {
+    // Six-hour direction forecasts: a line at the slot, the four frames as arrows, coloured by the chart's nearest frame.
+    const key = frame === "H4" ? "H4" : "H1";
+    const slots = traderDirections().filter(d => ms(d.slot) >= t0 - SLOT_MS && ms(d.slot) <= t1).sort((a, b) => ms(a.slot) - ms(b.slot));
+    const rows = [-Infinity, -Infinity, -Infinity];  // right edge of the last label in each row
+    ctx.font = "12px Consolas, monospace";
+    slots.forEach(slot => {
+      const d = slot.directions.find(v => v.symbol === symbol);
+      if (!d) return;
+      const xs = xt(ms(slot.slot)), color = ARROW_COLOR[d[key]] ?? "#a3b0c4";
+      line(xs, top, xs, bottom, "#b092f066", 1, [2, 5]);
+      let text = "予測 " + arrowsText(d), w = ctx.measureText(text).width, lx = Math.max(left + 2, Math.min(xs + 4, right - w - 8));
+      let row = rows.findIndex(edge => lx > edge + 6);
+      if (row < 0) {  // no room: only the arrow of the chart's frame
+        text = key + (ARROW[d[key]] ?? "?"); w = ctx.measureText(text).width; lx = Math.max(left + 2, Math.min(xs + 4, right - w - 8));
+        row = rows.findIndex(edge => lx > edge + 6);
+        if (row < 0) return;
+      }
+      rows[row] = lx + w;
+      const ly = top + 12 + row * 18;
+      ctx.fillStyle = "#0e1725e6"; ctx.fillRect(lx - 3, ly - 8, w + 6, 16);
+      ctx.strokeStyle = color + "aa"; ctx.lineWidth = 1; ctx.strokeRect(lx - 3, ly - 8, w + 6, 16);
+      ctx.fillStyle = color; ctx.fillText(text, lx, ly);
+      markerHits.push({x:lx + w / 2, y:ly, w:w / 2 + 4, kind:"direction", slot:slot.slot});
+    });
+    ctx.font = "11px Consolas, monospace";
+  }
+  for (const o of pending) {
+    const xa = xt(ms(o.placed_at)), xb = Math.min(xt(ms(o.expires_at)), right), strong = isHighlighted(o.id);
+    line(xa, y(o.price), xb, y(o.price), "#66a9ff", strong ? 2 : 1.4, [6, 4]);
+    if (Number.isFinite(o.sl)) line(xa, y(o.sl), xb, y(o.sl), "#ed8193", 1, [3, 4]);
+    if (Number.isFinite(o.tp)) line(xa, y(o.tp), xb, y(o.tp), "#67e2ce", 1, [3, 4]);
+    label(`未約定 ${sideText(o.side)} ${px(symbol, o.price)}`, xa + 4, y(o.price) - 9, "#9cc7ff", left, right);
+    markerHits.push({x:xa, y:y(o.price), kind:"order", id:o.id});
+  }
+  for (const o of inactive) {
+    const xa = xt(ms(o.placed_at)), ya = y(o.price);
+    line(xa - 4, ya - 4, xa + 4, ya + 4, "#8a9bb3", 1.2); line(xa - 4, ya + 4, xa + 4, ya - 4, "#8a9bb3", 1.2);
+    label(`${STATUS[o.status]} ${sideText(o.side)}${o.reject_reason ? "（" + (REJECTS[o.reject_reason] ?? o.reject_reason) + "）" : ""}`, xa + 7, ya, "#8a9bb3", left, right);
+    markerHits.push({x:xa, y:ya, kind:"order", id:o.id});
+  }
+  for (const t of trades) {
+    const xa = xt(ms(t.entry_time)), xb = t.status === "open" ? right : xt(ms(t.exit_time)), strong = isHighlighted(t.id);
+    const ye = y(t.entry_price);
+    ctx.globalAlpha = strong ? .26 : .15;
+    ctx.fillStyle = "#ed8193"; ctx.fillRect(xa, Math.min(ye, y(t.sl)), Math.max(2, xb - xa), Math.abs(y(t.sl) - ye));
+    if (Number.isFinite(t.tp)) { ctx.fillStyle = "#67e2ce"; ctx.fillRect(xa, Math.min(ye, y(t.tp)), Math.max(2, xb - xa), Math.abs(y(t.tp) - ye)); }
+    ctx.globalAlpha = 1;
+    line(xa, ye, xb, ye, "#c9d4e4", strong ? 1.6 : 1);
+    line(xa, y(t.sl), xb, y(t.sl), "#ed8193", strong ? 1.6 : 1, [5, 3]);
+    if (Number.isFinite(t.tp)) line(xa, y(t.tp), xb, y(t.tp), "#67e2ce", strong ? 1.6 : 1, [5, 3]);
+    ctx.beginPath();
+    const s = 7, buy = t.side === "buy";
+    ctx.moveTo(xa, ye + (buy ? 3 : -3)); ctx.lineTo(xa - s, ye + (buy ? 3 + s * 1.3 : -3 - s * 1.3)); ctx.lineTo(xa + s, ye + (buy ? 3 + s * 1.3 : -3 - s * 1.3)); ctx.closePath();
+    ctx.fillStyle = buy ? "#2fb99a" : "#da6577"; ctx.fill();
+    if (strong) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.2; ctx.stroke(); }
+    markerHits.push({x:xa, y:ye, kind:"trade", id:t.id});
+    if (t.status === "closed" && Number.isFinite(t.exit_price)) {
+      ctx.beginPath(); ctx.arc(xb, y(t.exit_price), 4.5, 0, Math.PI * 2); ctx.fillStyle = t.r > 0 ? "#65e2c0" : t.r < 0 ? "#ed8193" : "#a3b0c4"; ctx.fill();
+      label(`${rText(t.r)} ${EXITS[t.exit_reason] ?? t.exit_reason ?? ""}`, xb - 40, y(t.exit_price) + (t.r > 0 === buy ? -14 : 14), ctx.fillStyle, left, right);
+      markerHits.push({x:xb, y:y(t.exit_price), kind:"trade", id:t.id});
+    } else if (t.status === "open") {
+      const r = lastClose() === null ? null : (buy ? lastClose() - t.entry_price : t.entry_price - lastClose()) / Math.abs(t.entry_price - t.sl);
+      label(`保有中 ${rText(r)}`, xa + 10, ye - 12, r > 0 ? "#65e2c0" : "#ed8193", left, right);
+    }
+  }
+  if (hover !== null) { line(x(hover), top, x(hover), bottom, "#8a9bb3", 1, [4, 4]); if (pointerY !== null && pointerY >= top && pointerY <= bottom) line(left, pointerY, right, pointerY, "#8a9bb3", 1, [4, 4]); }
+  ctx.restore();
+  const laneY = bottom + 26 + laneH / 2;
+  ctx.fillStyle = "#0f1826"; ctx.fillRect(left, bottom + 22, right - left, laneH);
+  ctx.fillStyle = "#7f8da3"; ctx.fillText("判断", right + 6, laneY);
+  laneHits = [];
+  for (const call of T.calls) {
+    const t = ms(call.called_at);
+    if (t < t0 - FRAME_MS[frame] || t > t1) continue;
+    const cx = xt(t);
+    if (cx < left || cx > right) continue;
+    const reason = REASONS[call.reasons?.[0]?.type] ?? REASONS.wake_time;
+    const made = call.applied?.orders?.some(o => o.accepted && o.symbol === symbol);
+    ctx.beginPath(); ctx.arc(cx, laneY, made ? 6 : 4.5, 0, Math.PI * 2); ctx.fillStyle = reason.color; ctx.fill();
+    if (call.status === "failed") { ctx.strokeStyle = "#ff6b6b"; ctx.lineWidth = 2; ctx.stroke(); }
+    if (call.id === selectedCall) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(cx, laneY, 9, 0, Math.PI * 2); ctx.stroke(); }
+    laneHits.push({x:cx, y:laneY, id:call.id});
+  }
+  const active = bars[hover ?? end - 1];
+  $("readout").textContent = longDate.format(active[0]) + (active[7] ? " 確定" : " 未確定") + "  O " + px(symbol, active[1]) + "  H " + px(symbol, active[2]) + "  L " + px(symbol, active[3]) + "  C " + px(symbol, active[4]);
+  $("window").textContent = `${start + 1}–${end} / ${bars.length} 本 ・ 日本時間 ・ 下の帯の点＝${T.label}が判断した時刻（大きい点＝この銘柄に注文）`;
+  $("older").disabled = start === 0; $("newest").disabled = end === bars.length;
+  $("wider").disabled = visibleCount >= bars.length; $("narrower").disabled = visibleCount <= 12;
+}
+function moveChart(change, zoom = 0) {
+  visibleCount = Math.max(12, Math.min(bars.length, visibleCount + zoom));
+  end = Math.max(Math.min(visibleCount, bars.length), Math.min(bars.length, end + change));
+  hover = pointerY = null; draw();
+}
+$("older").onclick = () => moveChart(-Math.max(6, Math.floor(visibleCount / 2)));
+$("newest").onclick = () => moveChart(bars.length);
+$("wider").onclick = () => moveChart(0, 24);
+$("narrower").onclick = () => moveChart(0, -24);
+$("inactive").onchange = draw;
+$("forecast").onchange = draw;
+canvas.addEventListener("pointerdown", e => {
+  if (!e.isPrimary || e.button !== 0 || !geometry) return;
+  ignoreClick = false; drag = {id:e.pointerId, x:e.clientX, y:e.clientY, end, spacing:geometry.spacing, started:false};
+  canvas.setPointerCapture(e.pointerId);
+});
+function endDrag(e) { if (drag?.id !== e.pointerId) return; ignoreClick = drag.started; drag = null; canvas.classList.remove("dragging"); }
+canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag); canvas.addEventListener("lostpointercapture", endDrag);
+canvas.addEventListener("pointermove", e => {
+  if (!geometry || !e.isPrimary) return;
+  if (drag?.id === e.pointerId) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.started && Math.abs(dx) >= 5 && Math.abs(dx) > Math.abs(dy)) { drag.started = true; canvas.classList.add("dragging"); hover = pointerY = null; }
+    if (drag.started) {
+      const next = Math.max(Math.min(visibleCount, bars.length), Math.min(bars.length, drag.end - Math.round(dx / drag.spacing)));
+      if (next !== end) moveChart(next - end);
+      return;
+    }
+  }
+  const r = canvas.getBoundingClientRect(), x = e.clientX - r.left;
+  const index = geometry.start + Math.floor((x - geometry.left) / geometry.spacing);
+  hover = index >= geometry.start && index < end ? index : null; pointerY = e.clientY - r.top; draw();
+});
+canvas.addEventListener("pointerleave", () => { hover = pointerY = null; draw(); });
+canvas.addEventListener("click", e => {
+  if (ignoreClick) { ignoreClick = false; return; }
+  const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const lane = laneHits.findLast(h => Math.abs(h.x - x) <= 8 && Math.abs(h.y - y) <= 12);
+  if (lane) { selectCall(lane.id, false); return; }
+  const mark = markerHits.findLast(h => Math.abs(h.x - x) <= (h.w ?? 9) && Math.abs(h.y - y) <= 10);
+  if (mark?.kind === "direction") {
+    const call = T.calls.find(c => c.reasons?.some(r => r.type === "new_direction" && r.slot === mark.slot));
+    if (call) selectCall(call.id, false);
+    else $("chartNote").textContent = `${when(mark.slot)} の予測では ${T.label} は呼ばれていません（制限中か、ほかの理由で直前に呼ばれていた）。` + (directionsAt(mark.slot)?.summary ?? "");
+    return;
+  }
+  if (mark?.kind === "trade") { selectTrade(mark.id, false); return; }
+  if (mark?.kind === "order") { const call = T.calls.find(c => c.applied?.orders?.some(o => o.orderId === mark.id)); if (call) selectCall(call.id, false); }
+});
+canvas.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") moveChart(-1); else if (e.key === "ArrowRight") moveChart(1); else return;
+  e.preventDefault();
+});
+window.addEventListener("resize", draw);
+function buttonSet(id, values, active, label, choose) {
+  $(id).replaceChildren(...values.map(v => el("button", {"aria-pressed": String(v === active), onclick: () => choose(v)}, label(v))));
+}
+function chooseSymbol(s, keep) { symbol = s; buttonSet("symbols", D.symbols, symbol, short, v => chooseSymbol(v)); loadBars(keep); draw(); }
+function chooseFrame(f) {
+  const keep = bars[Math.max(0, end - 1)]?.[0];
+  frame = f; buttonSet("frames", Object.keys(FRAME_MS), frame, v => v, chooseFrame); loadBars(); if (keep && end < bars.length) focusTime(keep); draw();
+}
+
+// ---- side panel -------------------------------------------------------------------------------
+let tab = "calls", tradeView = "ai";
+const TABS = {calls:"判断ログ", trades:"取引", whatif:"IF", rules:"経験則", reviews:"振り返り"};
+const IF_ORIGINS = {plan:["見送り", "#66a9ff"], order:["取り消した注文", "#ffcf8e"], late:["失効した注文", "#8a9bb3"], missed:["後から考えた取り方", "#b092f0"]};
+const IF_STATUS = {pending:"待ち", open:"進行中", expired:"届かず", no_data:"データ不足"};
+function renderTabs() { buttonSet("tabs", Object.keys(TABS), tab, v => TABS[v] + (v === "calls" ? `（${T.calls.length}）` : v === "rules" ? `（${T.rules.length}）` : v === "whatif" ? `（${(T.whatif ?? []).length}）` : ""), v => { tab = v; renderTabs(); renderList(); }); }
+function emptyNote(text) { return el("div", {class:"empty"}, text); }
+function orderLine(o) {
+  const ok = o.accepted;
+  return el("div", {class:"order"}, chip(ok ? "注文" : "却下", ok ? "#65e2c0" : "#ed8193"),
+    `${short(o.symbol)} ${sideText(o.side)} ${px(o.symbol || "", o.price)} / SL ${px(o.symbol || "", o.sl)} / TP ${px(o.symbol || "", o.tp)}`,
+    !ok ? el("span", {class:"ng"}, "（" + (REJECTS[o.reason] ?? o.reason) + "）") : null,
+    o.usedRules?.length ? el("span", {class:"meta"}, "経験則 " + o.usedRules.join(", ")) : null);
+}
+function callCard(call) {
+  const reasons = call.reasons ?? [];
+  const head = el("div", {class:"meta"}, when(call.called_at), " ",
+    ...reasons.map(r => chip(REASONS[r.type]?.label ?? r.type, REASONS[r.type]?.color ?? "#8a9bb3")),
+    call.status === "failed" ? chip("失敗 " + (call.error ?? ""), "#ff6b6b") : call.status === "running" ? chip("実行中", "#ffcf8e") : null);
+  const details = [];
+  for (const r of reasons) {
+    if (r.type === "new_direction") {
+      const slot = directionsAt(r.slot);
+      details.push(slot ? "方向予測 " + slot.directions.map(d => `${short(d.symbol)} ${arrowsText(d)}`).join(" / ") : `方向予測 ${when(r.slot)} の枠`);
+    }
+    if (r.type === "price_alert") details.push(`監視価格 ${short(r.symbol)} ${px(r.symbol, r.price)}${r.direction === "above" ? " 以上" : " 以下"}：${r.note ?? ""}`);
+    if (r.type === "account_event") for (const ev of r.events ?? []) details.push(ev.type === "closed" ? `決済 ${short(ev.symbol)} ${rText(ev.r)}（${EXITS[ev.exitReason] ?? ev.exitReason}）` : `${STATUS[ev.type] ?? ev.type} ${short(ev.symbol)} ${sideText(ev.side)} ${px(ev.symbol, ev.price)}${ev.reason ? "（" + (REJECTS[ev.reason] ?? ev.reason) + "）" : ""}`);
+  }
+  const applied = call.applied ?? {};
+  return el("div", {class:"card" + (call.id === selectedCall ? " selected" : ""), onclick: () => selectCall(call.id, true), id:"card-" + call.id},
+    head,
+    details.length ? el("div", {class:"small"}, details.join(" / ")) : null,
+    call.summary ? el("p", {}, call.summary) : null,
+    ...(applied.orders ?? []).map(orderLine),
+    ...(applied.cancels ?? []).map(c => el("div", {class:"order"}, chip("取消", "#ffcf8e"), c.orderId, c.cancelled ? "" : el("span", {class:"ng"}, "（未約定ではない）"))),
+    call.status === "ok" ? el("div", {class:"small"}, (applied.orders?.length ? "" : "注文なし · ") + "次の起床 " + when(applied.wake_at) + (applied.alerts?.length ? ` · 監視 ${applied.alerts.map(a => short(a.symbol) + " " + px(a.symbol, a.price)).join("、")}` : "")) : null,
+    call.memo ? el("details", {onclick: e => e.stopPropagation()}, el("summary", {}, "メモ（次回の自分へ）"), el("p", {}, call.memo)) : null);
+}
+function tradeCard(t, practice = false) {
+  const reason = practice ? t.rationale : t.rationale;
+  const open = t.status === "open";
+  return el("div", {class:"card" + (t.id === selectedTrade || highlight?.ids.has(t.id) ? " selected" : ""), onclick: practice ? null : () => selectTrade(t.id, true)},
+    el("div", {class:"meta"}, when(t.entry_time), open ? " · 保有中" : " → " + when(t.exit_time), practice ? " · " + (t.account === "user" ? "実トレード再現" : "練習") + (t.timeframe ? " " + t.timeframe : "") : ""),
+    el("div", {class:"order"}, el("b", {style:"font-weight:normal"}, `${short(t.symbol)} ${sideText(t.side)}`), `${px(t.symbol, t.entry_price)} / SL ${px(t.symbol, t.sl)} / TP ${px(t.symbol, t.tp)}`,
+      open ? null : el("span", {class:rClass(t.r)}, `${rText(t.r)} ${EXITS[t.exit_reason] ?? t.exit_reason ?? ""}`)),
+    reason ? el("p", {class:"small"}, reason) : null,
+    t.used_rules?.length ? el("div", {class:"meta"}, "使った経験則 " + t.used_rules.join(", ")) : null);
+}
+function whatifCard(i) {
+  const [label, color] = IF_ORIGINS[i.origin] ?? [i.origin, "#8a9bb3"];
+  const good = i.origin === "missed" ? null : i.status === "closed" ? (i.r > 0 ? "取り逃がし" : i.r < 0 ? "入らなくて正解" : null) : null;
+  return el("div", {class:"card", onclick: () => { if (i.symbol !== symbol) chooseSymbol(i.symbol, ms(i.placed_at)); else { focusTime(ms(i.placed_at)); draw(); } }},
+    el("div", {class:"meta"}, when(i.placed_at), " ", chip(label, color), i.repeats ? `同じ案をほかに${i.repeats}回` : ""),
+    el("div", {class:"order"}, el("b", {style:"font-weight:normal"}, `${short(i.symbol)} ${sideText(i.side)}${i.entry === "stop" ? "（逆指値）" : "（指値）"}`),
+      `${px(i.symbol, i.price)} / SL ${px(i.symbol, i.sl)} / TP ${px(i.symbol, i.tp)}`,
+      i.status === "closed" ? el("span", {class:rClass(i.r)}, `IF ${rText(i.r)}${good ? "・" + good : ""}`)
+        : el("span", {class:"meta"}, IF_STATUS[i.status] ?? i.status, i.status === "expired" && i.nearest ? `（あと ${px(i.symbol, i.nearest)}）` : "")),
+    i.why_not ? el("p", {class:"small"}, ({missed:"学び：", plan:"見送った理由："}[i.origin] ?? "理由：") + i.why_not) : null,
+    i.reason ? el("details", {onclick: e => e.stopPropagation()}, el("summary", {}, "この案の根拠"), el("p", {}, i.reason)) : null);
+}
+function whatifTotals() {
+  const t = T.whatif_totals ?? {};
+  return el("div", {class:"card", style:"cursor:default"}, el("div", {class:"small"}, "もし注文していたら、の計算結果（通算）。口座の成績には入りません。"),
+    ...Object.entries(IF_ORIGINS).filter(([k]) => t[k]?.all).map(([k, [label, color]]) => el("div", {class:"order"}, chip(label, color),
+      `${t[k].all}件 · 決着 ${t[k].closed}件（${t[k].wins}勝${t[k].losses}敗）`, el("span", {class:rClass(t[k].r)}, "IF " + rText(t[k].r)))));
+}
+function ruleCard(rule) {
+  const ids = new Set([...rule.uses_detail.map(u => u.record), ...rule.support_ids].filter(id => id.startsWith(T.record_prefix)).map(id => id.slice(T.record_prefix.length)));
+  const on = highlight?.rule === rule.id;
+  const color = rule.status === "active" ? "#65e2c0" : rule.status === "candidate" ? "#ffcf8e" : "#8a9bb3";
+  return el("div", {class:"card" + (on ? " selected" : ""), onclick: () => {
+      highlight = on ? null : {rule:rule.id, ids};
+      $("chartNote").textContent = highlight ? `経験則 ${rule.id} に関わる${T.label}の取引 ${ids.size}件を強調表示中` : "";
+      const first = T.trades.find(t => ids.has(t.id));
+      if (highlight && first) { if (first.symbol !== symbol) chooseSymbol(first.symbol, ms(first.entry_time)); else { focusTime(ms(first.entry_time)); } }
+      renderList(); draw();
+    }},
+    el("div", {class:"meta"}, chip(RULE_STATUS[rule.status], color), chip(rule.source === "user" ? "ユーザー由来" : "AI由来", rule.source === "user" ? "#66a9ff" : "#b092f0"), rule.id),
+    el("p", {}, rule.statement),
+    el("div", {class:"small"}, `範囲 ${Object.entries(rule.scope || {}).map(([k, v]) => v).join(" / ") || "全般"} · 裏付け ${rule.support}件分${rule.support_whatifs ? `（取引 ${rule.support_records}・IF ${rule.support_whatifs}）` : ""}${rule.support_shared ? `（ほかの経験則と重なる${rule.support_shared}件は除く）` : ""}${rule.against ? `・反例 ${rule.against}件分` : ""} · 使用 ${rule.uses}回（成功 ${rule.wins}・失敗 ${rule.losses}）`),
+    rule.skips?.plans ? el("div", {class:"small"}, `この経験則で見送った案 ${rule.skips.plans}件：正解 ${rule.skips.right}・取り逃がし ${rule.skips.missed}（IF ${rText(rule.skips.r)}）・届かず ${rule.skips.unfilled}`) : null,
+    rule.retired_reason ? el("div", {class:"small ng"}, "引退理由：" + rule.retired_reason) : null);
+}
+function reviewCard(rv) {
+  const a = rv.applied ?? {};
+  return el("div", {class:"card", style:"cursor:default"},
+    el("div", {class:"meta"}, when(rv.started_at), " ", rv.status === "ok" ? chip(`取引 ${rv.records.filter(id => !/^(CALL|IF|MOVE):/.test(String(id))).length}件・判断 ${rv.records.filter(id => String(id).startsWith("CALL:")).length}回・IF ${rv.records.filter(id => String(id).startsWith("IF:")).length}件・大きな値動き ${rv.records.filter(id => String(id).startsWith("MOVE:")).length}件を振り返り`, "#65e2c0") : chip("失敗 " + (rv.error ?? ""), "#ff6b6b")),
+    rv.status === "ok" ? el("div", {class:"small"}, `新しい経験則 ${a.added?.length ?? 0}件（うち採用 ${a.activated?.length ?? 0}）· 引退 ${a.retired?.length ?? 0}件 · 無効な提案 ${a.ignored ?? 0}件`) : null,
+    rv.notes ? el("p", {style:"white-space:pre-wrap"}, rv.notes) : null);
+}
+function renderList() {
+  const list = $("list");
+  if (tab === "calls") {
+    list.replaceChildren(...(T.calls.length ? T.calls.map(callCard) : [emptyNote("この週の判断の記録はありません。")]));
+  } else if (tab === "trades") {
+    const toggle = el("div", {class:"buttons"}, ...[["ai", T.label + "の取引"], ["practice", "練習・再現"]].map(([k, label]) => el("button", {"aria-pressed": String(tradeView === k), onclick: () => { tradeView = k; renderList(); }}, label)));
+    const items = tradeView === "ai" ? [...T.trades].reverse().map(t => tradeCard(t)) : D.practice.map(t => tradeCard(t, true));
+    list.replaceChildren(toggle, ...(items.length ? items : [emptyNote(tradeView === "ai" ? `この週の${T.label}の取引はありません（約定した注文が取引になります）。` : "この週の練習の記録はありません。")]));
+  } else if (tab === "whatif") {
+    const items = T.whatif ?? [];
+    list.replaceChildren(whatifTotals(), ...(items.length ? items.map(whatifCard) : [emptyNote("この週のIFの記録はまだありません。")]));
+  } else if (tab === "rules") {
+    const groups = ["active", "candidate", "retired"].map(s => [s, T.rules.filter(r => r.status === s)]).filter(([, rs]) => rs.length);
+    list.replaceChildren(...(groups.length ? groups.flatMap(([s, rs]) => [el("div", {class:"group"}, `${RULE_STATUS[s]}（${rs.length}）`), ...rs.map(ruleCard)])
+      : [emptyNote(`経験則はまだありません。取引と練習の結果が${D.limits.review_every}件、または判断（0.5点）と合わせて${D.limits.review_points ?? 30}点たまると、振り返り役が作り始めます。`)]));
+  } else {
+    list.replaceChildren(...(T.reviews.length ? T.reviews.map(reviewCard) : [emptyNote(`この週の振り返りはありません（今 ${T.review_points ?? T.review_pending} / ${D.limits.review_points ?? 30}点）。`)]));
+  }
+}
+function selectCall(id, fromList) {
+  selectedCall = selectedCall === id && fromList ? null : id; selectedTrade = null;
+  const call = T.calls.find(c => c.id === id);
+  if (selectedCall && call) {
+    const s = call.applied?.orders?.find(o => o.accepted)?.symbol ?? call.reasons?.find(r => r.symbol)?.symbol;
+    if (s && s !== symbol && D.symbols.includes(s)) chooseSymbol(s, ms(call.called_at)); else focusTime(ms(call.called_at));
+  }
+  if (tab !== "calls") { tab = "calls"; renderTabs(); }
+  renderList(); draw();
+  if (!fromList) $("card-" + id)?.scrollIntoView({block:"nearest", behavior:"smooth"});
+}
+function selectTrade(id, fromList) {
+  selectedTrade = selectedTrade === id && fromList ? null : id; selectedCall = null;
+  const t = T.trades.find(x => x.id === id);
+  if (selectedTrade && t) { if (t.symbol !== symbol) chooseSymbol(t.symbol, ms(t.entry_time)); else focusTime(ms(t.entry_time)); }
+  if (!fromList) { tab = "trades"; tradeView = "ai"; renderTabs(); }
+  renderList(); draw();
+}
+buttonSet("frames", Object.keys(FRAME_MS), frame, v => v, chooseFrame);
+chooseSymbol(symbol);
+renderTabs(); renderList();
+</script>
+</body></html>

@@ -1,0 +1,163 @@
+[
+  {
+    "id": "fxWeeklyMeeting",
+    "name": "FX-Analyzer・週末のAI会議（Discord）",
+    "active": true,
+    "nodes": [
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000040",
+        "name": "Saturday 8:08",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "8 8 * * 6"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000041",
+        "name": "TEST",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          200
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000042",
+        "name": "hold-Meeting",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          240,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-market-data:8080/ai-trade/meeting",
+          "options": {
+            "timeout": 3600000
+          }
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000043",
+        "name": "if-Message",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          480,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// one Discord post per message, in order\nreturn ($input.first().json.messages ?? []).map(message => ({ json: { message } }));"
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000044",
+        "name": "send-Discord",
+        "type": "n8n-nodes-base.discord",
+        "typeVersion": 2,
+        "position": [
+          720,
+          0
+        ],
+        "parameters": {
+          "authentication": "webhook",
+          "operation": "sendLegacy",
+          "content": "={{ $json.message }}",
+          "options": {
+            "username": "FX AI会議"
+          }
+        },
+        "credentials": {
+          "discordWebhookApi": {
+            "id": "",
+            "name": "set your own"
+          }
+        }
+      },
+      {
+        "id": "6d0c0000-0000-4000-8000-000000000045",
+        "name": "note-meeting",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          -60,
+          -220
+        ],
+        "parameters": {
+          "width": 900,
+          "height": 180,
+          "color": 4,
+          "content": "## 週末のAI会議 → Discord（2026-12-12）\n土曜 8:08 に、Claude と Codex が2人分の記録を読み、自分のやり方の改善案を1つずつ出して、相手が確かめる。話し合いの中身は Discord に何通かに分けて届く。通った案は約20取引試し、前より悪ければサーバーが元に戻す。その週の会議は1回だけ（失敗した側だけ、もう一度動かすとやり直す）。"
+        }
+      }
+    ],
+    "connections": {
+      "Saturday 8:08": {
+        "main": [
+          [
+            {
+              "node": "hold-Meeting",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "TEST": {
+        "main": [
+          [
+            {
+              "node": "hold-Meeting",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "hold-Meeting": {
+        "main": [
+          [
+            {
+              "node": "if-Message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "if-Message": {
+        "main": [
+          [
+            {
+              "node": "send-Discord",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Tokyo",
+      "errorWorkflow": "fxErrorNotify",
+      "saveDataSuccessExecution": "none"
+    }
+  }
+]

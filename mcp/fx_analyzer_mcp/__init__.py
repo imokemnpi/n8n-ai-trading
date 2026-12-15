@@ -1,0 +1,1 @@
+"""FX Analyzer MCP server."""

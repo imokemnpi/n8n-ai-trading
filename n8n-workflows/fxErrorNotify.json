@@ -1,0 +1,80 @@
+[
+  {
+    "id": "fxErrorNotify",
+    "name": "FX-Analyzer · エラー記録",
+    "active": true,
+    "nodes": [
+      {
+        "parameters": {},
+        "id": "a1e0f001-0000-4000-8000-000000000001",
+        "name": "on-Error",
+        "type": "n8n-nodes-base.errorTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const e = $json.execution ?? {}; const t = $json.trigger ?? {};\nconst row = {\n  timestamp: $now.setZone(\"Asia/Tokyo\").toISO(),\n  workflow: $json.workflow?.name ?? null, execution_id: e.id ?? null, url: e.url ?? null,\n  last_node: e.lastNodeExecuted ?? null, mode: e.mode ?? null,\n  message: e.error?.message ?? t.error?.message ?? null,\n};\nreturn { json: row, binary: { data: {\n  data: Buffer.from(JSON.stringify(row) + \"\\n\", \"utf8\").toString(\"base64\"),\n  mimeType: \"text/plain\",\n} } };"
+        },
+        "id": "a1e0f001-0000-4000-8000-000000000002",
+        "name": "make-ErrorLog",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "write",
+          "fileName": "/home/node/.n8n-files/errors.jsonl",
+          "options": {
+            "append": true
+          }
+        },
+        "id": "a1e0f001-0000-4000-8000-000000000003",
+        "name": "write-ErrorLog",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          448,
+          0
+        ]
+      }
+    ],
+    "connections": {
+      "on-Error": {
+        "main": [
+          [
+            {
+              "node": "make-ErrorLog",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "make-ErrorLog": {
+        "main": [
+          [
+            {
+              "node": "write-ErrorLog",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Tokyo",
+      "binaryMode": "separate"
+    }
+  }
+]

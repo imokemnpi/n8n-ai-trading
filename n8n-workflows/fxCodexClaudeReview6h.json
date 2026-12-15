@@ -1,0 +1,484 @@
+[
+  {
+    "id": "fxCodexClaudeReview6h",
+    "name": "FX-Analyzer・AI方向予測",
+    "active": true,
+    "nodes": [
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "1 * * * *"
+              }
+            ]
+          }
+        },
+        "id": "6efa13fd-d5f1-4d78-8306-7df305ee0001",
+        "name": "for( every 1H )",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          -64
+        ],
+        "notesInFlow": true,
+        "notes": "毎時1分。MT4のEAが毎時0分4秒ごろに書き出すデータを待ってから取り込む"
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "conditions": [
+              {
+                "rightValue": "",
+                "operator": {
+                  "operation": "true",
+                  "type": "boolean",
+                  "singleValue": true
+                },
+                "id": "2606f6d1-05c2-400d-9742-870c35eace31",
+                "leftValue": "={{ $now.setZone('Asia/Tokyo').hour % 6 === 0 }}"
+              }
+            ],
+            "combinator": "and",
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            }
+          },
+          "options": {}
+        },
+        "name": "Check-6H-Slot",
+        "position": [
+          672,
+          32
+        ],
+        "typeVersion": 2.2,
+        "type": "n8n-nodes-base.if",
+        "id": "5ab28dad-57f6-4288-a425-c7a26faeaa01"
+      },
+      {
+        "parameters": {},
+        "id": "5ab28dad-57f6-4288-a425-c7a26faeaa02",
+        "name": "TEST",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          672,
+          224
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-market-data:8080/market-alerts",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ { marketContext: $json.marketContext } }}",
+          "options": {
+            "timeout": 15000
+          }
+        },
+        "id": "604f5bf3-ed49-4b44-8770-ad1440d58a15",
+        "name": "make-Notify",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          896,
+          -160
+        ],
+        "notesInFlow": true
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-collector:8080/collect",
+          "options": {
+            "timeout": 80000
+          }
+        },
+        "id": "6efa13fd-d5f1-4d78-8306-7df305ee0002",
+        "name": "sync-DB",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          224,
+          -64
+        ],
+        "notesInFlow": true,
+        "retryOnFail": true,
+        "maxTries": 2,
+        "waitBetweenTries": 10000
+      },
+      {
+        "parameters": {
+          "url": "http://fx-market-data:8080/market-context",
+          "options": {
+            "timeout": 90000
+          }
+        },
+        "id": "0db3d760-0051-45f7-90b4-3223e3980c71",
+        "name": "check-DB",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          672,
+          -160
+        ],
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const collected = $(\"sync-DB\").first().json;\nconst row = {\n  timestamp: $now.setZone(\"Asia/Tokyo\").toISO(), execution_id: $execution.id,\n  status: collected.status, collected_at: collected.collected_at ?? null, collection: collected.collection ?? {}, alerts_detected: $json.detected ?? 0, alerts_inserted: $json.inserted ?? 0,\n};\nreturn { json: { ...$json, log: row }, binary: { data: {\n  data: Buffer.from(JSON.stringify(row) + \"\\n\", \"utf8\").toString(\"base64\"),\n  mimeType: \"text/plain\",\n} } };"
+        },
+        "id": "d9a22b3f-da6c-49b5-8aa4-07fb0523ce03",
+        "name": "make-Log",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1120,
+          -160
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "write",
+          "fileName": "/home/node/.n8n-files/db-reflection-hourly.jsonl",
+          "options": {
+            "append": true
+          }
+        },
+        "id": "d9a22b3f-da6c-49b5-8aa4-07fb0523ce04",
+        "name": "write-Log",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          1344,
+          -160
+        ],
+        "notesInFlow": true
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-market-data:8080/runs",
+          "options": {
+            "timeout": 90000
+          }
+        },
+        "id": "7a000000-0000-4000-8000-000000000001",
+        "name": "create-Run",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          896,
+          128
+        ],
+        "notesInFlow": true,
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000,
+        "notes": "相場データと予測メモリをfx-analyzer側に保存し、runIdだけを返す"
+      },
+      {
+        "parameters": {
+          "content": "## 毎時：データ収集とアラート\nfx-collector で収集 → 相場のアラートを記録 → db-reflection-hourly.jsonl",
+          "height": 300,
+          "width": 1428,
+          "color": 4
+        },
+        "id": "5f1c0000-0000-4000-8000-000000000001",
+        "name": "note-hourly",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          336,
+          -304
+        ]
+      },
+      {
+        "parameters": {
+          "content": "## 6時間ごとの方向予測\n0・6・12・18時（日本時間）の1分に実行。\nClaude と Codex がそれぞれ上位足（W1/D1/H4/H1）の方向を同時に判断する。\n・Claude → forecast.tsv（サブPCのパネル、メインPCパネルの上段、Claudeトレーダー）\n・Codex → forecast-codex.tsv（メインPCパネルの下段、Codexトレーダー）\nAIは prompts/engines.json の direction / direction_codex で切替。ログは analysis-6h.jsonl（codex 欄つき）。\n・予測が出たら Discord に通知（make-Direction-Notice → send-Direction-Discord、2026-12-07）",
+          "height": 420,
+          "width": 1708,
+          "color": 5
+        },
+        "id": "5f1c0000-0000-4000-8000-000000000002",
+        "name": "note-6h",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          320,
+          -32
+        ]
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://fx-market-data:8080/experience/user-arrows/import",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "id": "8b000000-0000-4000-8000-000000000001",
+        "name": "import-User-Arrows",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          448,
+          -64
+        ],
+        "notesInFlow": true,
+        "onError": "continueRegularOutput",
+        "notes": "メインPCから同期された描画のうち、根拠付きの↑↓矢印を経験則の記録に取り込む"
+      },
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "=http://fx-codex-runner:8080/runs/{{ $json.runId }}/directions",
+          "options": {
+            "timeout": 400000
+          }
+        },
+        "id": "8c000000-0000-4000-8000-000000000001",
+        "name": "forecast-Direction",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          128
+        ],
+        "notesInFlow": true,
+        "notes": "Claude（engines.json の direction）と Codex（direction_codex）が同時に W1/D1/H4/H1 の方向を出し、MT4のパネルへ書く（Claude=forecast.tsv、Codex=forecast-codex.tsv）。片方が失敗してももう片方は残る"
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "const codex = $json.codex ?? {};\nconst row = { timestamp: $now.setZone('Asia/Tokyo').toISO(), execution_id: $execution.id, run_id: $json.runId,\n  slot: $json.slot, engine: $json.engine ?? null, forecast_written: $json.forecast_written ?? 0,\n  ready: $json.readySymbols ?? [], directions: $json.directions ?? [], summary: $json.summary ?? '',\n  codex: { engine: codex.engine ?? null, forecast_written: codex.forecast_written ?? 0, error: codex.error ?? null,\n    directions: codex.directions ?? [], summary: codex.summary ?? '' } };\nreturn { json: { log: row }, binary: { data: {\n  data: Buffer.from(JSON.stringify(row) + '\\n', 'utf8').toString('base64'), mimeType: 'text/plain',\n} } };"
+        },
+        "id": "8c000000-0000-4000-8000-000000000002",
+        "name": "make-Direction-Log",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1344,
+          128
+        ]
+      },
+      {
+        "parameters": {
+          "operation": "write",
+          "fileName": "/home/node/.n8n-files/analysis-6h.jsonl",
+          "options": {
+            "append": true
+          }
+        },
+        "id": "8c000000-0000-4000-8000-000000000003",
+        "name": "write-Direction-Log",
+        "type": "n8n-nodes-base.readWriteFile",
+        "typeVersion": 1.1,
+        "position": [
+          1568,
+          32
+        ],
+        "notesInFlow": true,
+        "notes": "log/analysis-6h.jsonl"
+      },
+      {
+        "parameters": {
+          "jsCode": "const arrow = v => ({ up: '↑', down: '↓', neutral: '→' }[v] ?? '・');\nconst block = (name, d) => {\n  const list = (d && d.directions) || [];\n  if (!list.length) return '**' + name + '**：' + (d && d.error ? 'エラー ' + d.error : '予測なし');\n  const lines = list.map(x => '`' + String(x.symbol).padEnd(12) + '` W1' + arrow(x.W1) + ' D1' + arrow(x.D1) + ' H4' + arrow(x.H4) + ' H1' + arrow(x.H1));\n  return ['**' + name + '**', ...lines, d.summary ? '> ' + String(d.summary).slice(0, 450) : ''].filter(Boolean).join('\\n');\n};\nconst out = [];\nfor (const item of $input.all()) {\n  const row = item.json.log ?? item.json;\n  if (!row || (!(row.directions || []).length && !((row.codex || {}).directions || []).length)) continue;\n  const slot = row.slot ? DateTime.fromISO(row.slot).setZone('Asia/Tokyo').toFormat('MM/dd HH:mm') : '';\n  const message = '🧭 方向予測を更新（' + slot + ' JST）\\n' + block('Claude', row) + '\\n\\n' + block('Codex', row.codex);\n  out.push({ json: { message: message.slice(0, 1990) } });\n}\nreturn out;"
+        },
+        "id": "6d0c0000-0000-4000-8000-000000000011",
+        "name": "make-Direction-Notice",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1568,
+          224
+        ],
+        "notesInFlow": true,
+        "notes": "Claude と Codex の方向を1通にまとめる（予測が出なかった回は送らない）"
+      },
+      {
+        "parameters": {
+          "authentication": "webhook",
+          "content": "={{ $json.message }}",
+          "options": {
+            "username": "FX 方向予測"
+          }
+        },
+        "id": "6d0c0000-0000-4000-8000-000000000012",
+        "name": "send-Direction-Discord",
+        "type": "n8n-nodes-base.discord",
+        "typeVersion": 2,
+        "position": [
+          1792,
+          224
+        ],
+        "credentials": {
+          "discordWebhookApi": {
+            "id": "",
+            "name": "set your own"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "for( every 1H )": {
+        "main": [
+          [
+            {
+              "node": "sync-DB",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "sync-DB": {
+        "main": [
+          [
+            {
+              "node": "import-User-Arrows",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "check-DB": {
+        "main": [
+          [
+            {
+              "node": "make-Notify",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "make-Notify": {
+        "main": [
+          [
+            {
+              "node": "make-Log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "make-Log": {
+        "main": [
+          [
+            {
+              "node": "write-Log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Check-6H-Slot": {
+        "main": [
+          [
+            {
+              "node": "create-Run",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      },
+      "TEST": {
+        "main": [
+          [
+            {
+              "node": "create-Run",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "create-Run": {
+        "main": [
+          [
+            {
+              "node": "forecast-Direction",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "import-User-Arrows": {
+        "main": [
+          [
+            {
+              "node": "check-DB",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Check-6H-Slot",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "forecast-Direction": {
+        "main": [
+          [
+            {
+              "node": "make-Direction-Log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "make-Direction-Log": {
+        "main": [
+          [
+            {
+              "node": "write-Direction-Log",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "make-Direction-Notice",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "make-Direction-Notice": {
+        "main": [
+          [
+            {
+              "node": "send-Direction-Discord",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "Asia/Tokyo",
+      "binaryMode": "separate",
+      "errorWorkflow": "fxErrorNotify"
+    }
+  }
+]
