@@ -1,6 +1,6 @@
 # n8n-ai-trading
 
-AI-driven automated FX trading tools, built with n8n, Claude and Codex.
+AI-driven automated trading tools, built with n8n, Claude and Codex.
 
 Claude と Codex が MT4 のデモ口座で並んで売買し、自分の記録を振り返りながら、互いのやり方を確かめて改善していく仕組みです。個人の実験用で、投資の助言ではありません。
 
