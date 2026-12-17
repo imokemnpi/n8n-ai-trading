@@ -2,18 +2,18 @@
 
 AI-driven automated trading tools, built with n8n, Claude and Codex.
 
-Claude と Codex が MT4 のデモ口座で並んで売買し、自分の記録を振り返りながら、互いのやり方を確かめて改善していく仕組みです。個人の実験用で、投資の助言ではありません。
+Claude and Codex trade side by side on an MT4 demo account, review their own records, and improve by checking each other's methods. This is a personal experiment, not investment advice.
 
-## 中身
+## Contents
 
-| 場所 | 内容 |
+| Where | Contents |
 |---|---|
-| `n8n-workflows/` | 動いている n8n の流れ（5分ごとの取り込み、6時間ごとの方向予測、日次成績、週末のAI会議、エラー記録） |
-| `app/` | 売買の判断・注文・記録・振り返り・会議を受け持つプログラムと、成績ページのひな形 |
-| `mcp/fx_analyzer_mcp/` | MT4 から届く相場データの受け取りと、AI に渡す窓口 |
-| `deployment/` | Docker で動かすための道具 |
-| `tests/` | テスト |
+| `n8n-workflows/` | The n8n workflows (data intake every 5 minutes, direction forecast every 6 hours, daily results, weekend AI meeting, error log) |
+| `app/` | The program that handles trading decisions, orders, records, reviews and meetings, and the template of the results page |
+| `mcp/fx_analyzer_mcp/` | Receives market data from MT4 and provides it to the AIs |
+| `deployment/` | Tools to run it with Docker |
+| `tests/` | Tests |
 
-## 入れていないもの
+## Not included
 
-AI への指示書、接続情報、証明書、取引の記録、MT4 のファイルは含みません。そのため、このままでは動きません。n8n の接続（Discord など）は自分で作って設定してください。アドレスは例示用の値に置き換えてあります。
+The AI instructions, connection details, certificates, trading records and MT4 files are not included, so it does not run as is. Create and configure the n8n connections (Discord and others) yourself. Addresses have been replaced with example values.
